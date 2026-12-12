@@ -1,0 +1,288 @@
+name: STUB 0.1.25 verified release
+
+on:
+  push:
+    branches: [codex/publish/v0.1.25-25fdaf1c4edb-1-publish1]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    if: github.repository == 'qpsychocode/stub-releases' && github.event.created && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: 101470c112bf137c7fc8df97a06af227bf32c0a4
+      - name: Verify all seven release assets and publish STUB 0.1.25
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs')
+          const cp = require('node:child_process')
+          const crypto = require('node:crypto')
+          const assert = require('node:assert/strict')
+          const env = process.env
+          const repo = 'qpsychocode/stub-releases'
+          const version = '0.1.25'
+          const path = require('node:path')
+          const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'stub-files-'))
+          const gh = (...args) => cp.execFileSync('gh',args,{encoding:'utf8',maxBuffer:10*1024*1024}).trim()
+          const api = endpoint => JSON.parse(gh('api',endpoint))
+          const hash = (file, algo='sha256', format='hex') =>
+            crypto.createHash(algo).update(fs.readFileSync(path.join(dir,file))).digest(format)
+          const setup = 'STUB-Setup-'+version+'.exe'
+          const names = [setup,setup+'.blockmap','latest.yml','STUB-Setup.exe','STUB-arm64.dmg','STUB-x64.dmg']
+          const artifacts = ['STUB-Windows','STUB-mac-arm64','STUB-mac-x64']
+          function fetchFiles(run) {
+            assert(/^[0-9]+$/.test(run))
+            const rows = api('repos/'+repo+'/actions/runs/'+run+'/artifacts').artifacts
+            assert.deepEqual(rows.map(a=>a.name).sort(),[...artifacts].sort())
+            for (const row of rows) {
+              assert(!row.expired && row.size_in_bytes > 0)
+              assert(/^sha256:[0-9a-f]{64}$/.test(row.digest))
+              gh('run','download',run,'--repo',repo,'--name',row.name,'--dir',dir)
+            }
+            for(const arch of ['arm64','x64']) fs.renameSync(path.join(dir,'STUB-'+version+'-'+arch+'.dmg'),path.join(dir,'STUB-'+arch+'.dmg'))
+            fs.copyFileSync(path.join(dir,setup),path.join(dir,'STUB-Setup.exe'))
+            assert.deepEqual(fs.readdirSync(dir).sort(),[...names].sort())
+            const info = Object.fromEntries(names.map(name=>{
+              const f = fs.lstatSync(path.join(dir,name))
+              assert(f.isFile() && f.size > 0)
+              return [name,{size:f.size,sha256:hash(name)}]
+            }))
+            const sha512 = hash(setup,'sha512','base64')
+            const feed = fs.readFileSync(path.join(dir,'latest.yml'),'utf8').trim()
+            const fields = feed.split(/\r?\n/)
+            for(const field of ['version: '+version,'path: '+setup,'sha512: '+sha512]) assert(fields.includes(field))
+            assert(!feed.includes('://'))
+            assert.deepEqual(info[setup],info['STUB-Setup.exe'])
+            const files = {arm64:info['STUB-arm64.dmg'],x64:info['STUB-x64.dmg'],'win32-x64':info[setup]}
+            for(const f of Object.values(files)) assert(f.size>20_000_000 && f.size<1500_000_000)
+            return {payload: JSON.stringify({product:'com.qpsycho.stub',version,files}),info,feed,
+              packages:Object.fromEntries(rows.map(row=>[row.name,{id:row.id,digest:row.digest,size:row.size_in_bytes}]))}
+          }
+          const approved={"payload":"{\"product\":\"com.qpsycho.stub\",\"version\":\"0.1.25\",\"files\":{\"arm64\":{\"size\":136062534,\"sha256\":\"ffa5f26cd8160253c335554c407442ef6ff5067dc6e24074cc121df527fa6021\"},\"x64\":{\"size\":143145604,\"sha256\":\"d95e4831ba4d3b3cdd132fea8c16b96171b7d9f0ed80ee86c306c4d82e3047ce\"},\"win32-x64\":{\"size\":124900419,\"sha256\":\"1bbbf1c4c3c487e5bebaf39ba13ae043d5383330010ed0524fd0eb7bfa3c0683\"}}}","info":{"STUB-Setup-0.1.25.exe":{"size":124900419,"sha256":"1bbbf1c4c3c487e5bebaf39ba13ae043d5383330010ed0524fd0eb7bfa3c0683"},"STUB-Setup-0.1.25.exe.blockmap":{"size":131383,"sha256":"e4e59bec32f3140c9194aa65f09af36dc7d92111bc829bc8199676e8a7f0ac1b"},"latest.yml":{"size":340,"sha256":"8c7f4d81d503d4cd01734fe15ad3e5bc937e6327a0ecda0617ebe0e9efa653a6"},"STUB-Setup.exe":{"size":124900419,"sha256":"1bbbf1c4c3c487e5bebaf39ba13ae043d5383330010ed0524fd0eb7bfa3c0683"},"STUB-arm64.dmg":{"size":136062534,"sha256":"ffa5f26cd8160253c335554c407442ef6ff5067dc6e24074cc121df527fa6021"},"STUB-x64.dmg":{"size":143145604,"sha256":"d95e4831ba4d3b3cdd132fea8c16b96171b7d9f0ed80ee86c306c4d82e3047ce"}},"feed":"version: 0.1.25\nfiles:\n  - url: STUB-Setup-0.1.25.exe\n    sha512: mGh7sLHpZLjjiz0G8+Rgkhhxr6hskiYsct15k7Vvo4lO/VVClnFGwdFUBnu4rYehPPPbjwiO3CCt0h8Ro1CzBA==\n    size: 124900419\npath: STUB-Setup-0.1.25.exe\nsha512: mGh7sLHpZLjjiz0G8+Rgkhhxr6hskiYsct15k7Vvo4lO/VVClnFGwdFUBnu4rYehPPPbjwiO3CCt0h8Ro1CzBA==\nreleaseDate: '2026-12-12T18:20:43.055Z'","packages":{"STUB-mac-x64":{"id":16631762773,"digest":"sha256:ade2c1b8995121d6995b14028fe397d8f07d76e4b937b75954252bcd98a84221","size":142845825},"STUB-mac-arm64":{"id":16631656843,"digest":"sha256:6b2c0033f7840c75572fc238f5aead6d86136129a8e8c722cb3a1929fe5609f4","size":135754916},"STUB-Windows":{"id":16630944279,"digest":"sha256:6a3a4bb951f07c53a776ce14c2ce43f5d68fed1ccfddb23f66dbc5a469e7a7e3","size":125036403}}}
+          const build="49008908277"
+          const attempt=1
+          const testedCommit="5bb38dd91ed90f724cc764f9556a7f9dff12126d"
+          const testedBranch="codex/stage/v0.1.25-25fdaf1c4edb-1"
+          const branch="refs/heads/codex/publish/v0.1.25-25fdaf1c4edb-1-publish1"
+          const baseCommit="101470c112bf137c7fc8df97a06af227bf32c0a4"
+          const source="dde78ff31471225e79f334f94cf6a8f934517a04"
+          const imageHash="70110661cc562fe3da2f31a9a93af35579383e6bc4a0e02d7fafae8df10c0765"
+          const publicPin="MCowBQYDK2VwAyEAuV4z6D6ukgEWCTGzA34sQncfafGgLM5w+vwCQpDq8+k="
+          const signed="{\"payload\":\"{\\\"product\\\":\\\"com.qpsycho.stub\\\",\\\"version\\\":\\\"0.1.25\\\",\\\"files\\\":{\\\"arm64\\\":{\\\"size\\\":136062534,\\\"sha256\\\":\\\"ffa5f26cd8160253c335554c407442ef6ff5067dc6e24074cc121df527fa6021\\\"},\\\"x64\\\":{\\\"size\\\":143145604,\\\"sha256\\\":\\\"d95e4831ba4d3b3cdd132fea8c16b96171b7d9f0ed80ee86c306c4d82e3047ce\\\"},\\\"win32-x64\\\":{\\\"size\\\":124900419,\\\"sha256\\\":\\\"1bbbf1c4c3c487e5bebaf39ba13ae043d5383330010ed0524fd0eb7bfa3c0683\\\"}}}\",\"signature\":\"iutaPaPMkDb1ddTXjBe0XoMJ/WVhTPDbVF1grQTOkltR+6bIs341A/F/+2+iNM0GSv5eWk5u+l20tVIdDel0DA==\"}"
+          const notes="## Очередь сообщений, работа в фоне и вложения в чате\n\nПока агент работает, можно отправить следующее сообщение или перенести текущую задачу в фон. Она продолжится с теми же файлами и таймером, а результат появится в основном чате.\n\n![Чат STUB с таблицей в ответе, промежуточным результатом, таймером и очередью сообщений](https://raw.githubusercontent.com/qpsychocode/stub/v0.1.25/docs/images/chat-0.1.25.png)\n\n*Проект «Атлас» с демонстрационными данными. Под полем ввода включён быстрый режим для выбранной модели.*\n\n### Как управлять задачами\n\n- **Enter** ставит следующее сообщение в очередь этого чата. Задания выполняются по порядку. Нажмите крестик, чтобы убрать ожидающее сообщение.\n- **В фон** переносит уже запущенную задачу в подсессию без повторного запуска. Чтобы поручить отдельную задачу, напишите её и нажмите кнопку с веткой у поля ввода.\n- **⚡** включает быстрый режим, если его поддерживает выбранная модель Codex, Claude Code или Droid. Условия и стоимость зависят от провайдера.\n\nНазвание чата появляется после первого сообщения, до начала работы над задачей. Рядом с таймером виден ход работы. Чтобы посмотреть команды и изменения файлов, раскройте список шагов.\n\n### Текст, файлы и поиск\n\nВ ответах появились таблицы, списки и подсветка кода. Можно скопировать весь ответ или один блок кода, вернуть свой запрос в черновик карандашом или начать ветку с нужного ответа. **Ctrl+K** на Windows и **⌘K** на Mac открывают поиск по тикетам и чатам проекта.\n\nВставляйте скриншоты и файлы через **Ctrl+V** или **⌘V**, перетаскивайте в чат или выбирайте скрепкой. В новом чате по тикету его изображения уже в черновике. Вложения доступны локальным профилям, в том числе в подсессиях.\n\n### Если связь оборвалась\n\nДолгие задачи продолжают работать, пока агент присылает данные. Тайм-аут срабатывает после часа без активности. При сбое частичный ответ остаётся в чате. Если STUB не смог сохранить результат, он повторит запись, а очередь дождётся сохранения.\n\nПри обрыве связи во время проверки доступа Antigravity (`EOF`) STUB повторит подключение до двух раз, если агент ещё не начал работу. Если часть действий могла выполниться, перед повторной отправкой STUB спросит подтверждение.\n\n### Как обновиться\n\n**Windows x64.** Откройте **Настройки → Общие**, нажмите **Проверить**, затем **Скачать** и подтвердите установку.\n\n**macOS 13 и новее.** В версии 0.1.21 или новее нажмите **Скачать**, затем **Установить и перезапустить**. Для более ранних версий скачайте подходящий DMG и перенесите STUB в «Программы». [Как проверить загрузку и открыть STUB на Mac](https://github.com/qpsychocode/stub/blob/v0.1.25/docs/macos.md)\n\n### Скачать 0.1.25\n\n[Windows x64](https://github.com/qpsychocode/stub-releases/releases/download/v0.1.25/STUB-Setup-0.1.25.exe) · [macOS · Apple Silicon](https://github.com/qpsychocode/stub-releases/releases/download/v0.1.25/STUB-arm64.dmg) · [macOS · Intel](https://github.com/qpsychocode/stub-releases/releases/download/v0.1.25/STUB-x64.dmg) · [Исходники](https://github.com/qpsychocode/stub/tree/v0.1.25)\n\n<!-- summary-en: Queue messages, move running tasks to the background, paste files, and search chats and tickets. -->"
+          const title="STUB 0.1.25 — Очередь сообщений, работа в фоне и вложения в чате"
+          const approvedDraft=null
+          const tag='v'+version
+          const releaseURL='https://github.com/'+repo+'/releases'
+          const endpoint='repos/'+repo+'/releases'
+          const baseURL=releaseURL+'/download/'+tag+'/'
+          const hashBuffer=buf=>crypto.createHash('sha256').update(buf).digest('hex')
+          const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+          const manifestName='STUB-mac-update.json'
+          const expected=approved.info
+          const publicKey=crypto.createPublicKey({key:Buffer.from(publicPin,'base64'),format:'der',type:'spki'})
+          const validateManifest=body=>{
+            const {payload,signature}=JSON.parse(body)
+            assert.equal(payload,approved.payload)
+            assert(crypto.verify(null,Buffer.from(payload),publicKey,Buffer.from(signature,'base64')))
+          }
+          const verifyAssets=(entry,live)=>{
+            assert.equal(entry.name,title)
+            assert.equal(entry.tag_name,tag)
+            assert.equal(entry.draft,!live)
+            assert.equal(entry.prerelease,false)
+            assert.equal(entry.body.replace(/\r\n/g,'\n').trim(),notes.trim())
+            assert.deepEqual(entry.assets.map(a=>a.name).sort(),Object.keys(expected).sort())
+            for(const a of entry.assets){
+              assert.equal(a.state,'uploaded')
+              assert.equal(a.size,expected[a.name].size)
+              assert.equal(a.digest,'sha256:'+expected[a.name].sha256)
+              if(live)assert.equal(a.browser_download_url,baseURL+a.name)
+            }
+            if(live)assert.equal(entry.html_url,releaseURL+'/tag/'+tag)
+          }
+          const retry=async(fn,tries=5,delay=6000)=>{
+            let last
+            for(let n=0;n<tries;n++)try{return await fn()}catch(err){last=err;if(n+1<tries)await wait(delay)}
+            throw last
+          }
+          async function get(url,opts={},ms=30000){
+            const res=await fetch(url,{headers:{'User-Agent':'STUB-Release-Check'},signal:AbortSignal.timeout(ms),...opts})
+            if(!res.ok)throw Object.assign(Error('Public download status '+res.status),{code:'HTTP_'+res.status})
+            return res
+          }
+          async function verifyPublic(name,link){
+            const res=await get(link+name,{},180000)
+            const hash=crypto.createHash('sha256')
+            let size=0
+            for await(const buf of res.body){
+              size+=buf.length
+              assert(size<=expected[name].size)
+              hash.update(buf)
+            }
+            assert.equal(size,expected[name].size)
+            assert.equal(hash.digest('hex'),expected[name].sha256)
+            return name
+          }
+          const sourceRef=()=>cp.execFileSync('git',['ls-remote','--refs','https://github.com/qpsychocode/stub.git','refs/tags/'+tag],{encoding:'utf8'}).trim().split(/\s+/)[0]
+          async function sourceLinks(){
+            assert.equal(sourceRef(),source)
+            const root='https://raw.githubusercontent.com/qpsychocode/stub/'+tag+'/'
+            const shot=root+'docs/images/chat-'+version+'.png'
+            assert(notes.includes(shot))
+            assert.equal(hashBuffer(Buffer.from(await (await get(shot)).arrayBuffer())),imageHash)
+            const body=await (await get(root+'docs/releases/'+version+'.md')).text()
+            assert.equal(body.replace(/\r\n/g,'\n').trim(),notes.trim())
+            const p=await (await get(root+'src/main/mac-public.json')).json()
+            assert.equal(p.key,publicPin)
+            for(const f of [setup,'STUB-arm64.dmg','STUB-x64.dmg'])assert(notes.includes(baseURL+f))
+            return true
+          }
+          function apiWrite(method,path,data){
+            return JSON.parse(cp.execFileSync('gh',['api','--method',method,path,'--input','-'],{input:JSON.stringify(data),encoding:'utf8',maxBuffer:10e6}))
+          }
+          const result={ok:false,source,version,stage:env.GITHUB_SHA,run:env.GITHUB_RUN_ID,build,step:'inputs'}
+          async function publish(){
+            assert.equal(env.GITHUB_REPOSITORY,repo)
+            assert.equal(env.GITHUB_REF,branch)
+            const current=api('repos/'+repo+'/actions/runs/'+build)
+            assert.equal(current.head_sha,testedCommit)
+            assert.equal(current.head_branch,testedBranch)
+            assert.equal(current.run_attempt,attempt)
+            assert.equal(current.event,'push')
+            assert.equal(current.conclusion,'success')
+            const jobs=api('repos/'+repo+'/actions/runs/'+build+'/jobs?per_page=100').jobs
+            assert.equal(jobs.length,6)
+            assert(jobs.every(j=>j.conclusion==='success'))
+            result.step='download'
+            const fresh=fetchFiles(build)
+            assert.deepEqual(fresh,approved)
+            result.step='signature'
+            validateManifest(signed)
+            fs.writeFileSync(path.join(dir,manifestName),signed)
+            expected[manifestName]={size:Buffer.byteLength(signed),sha256:hash(manifestName)}
+            names.push(manifestName)
+            result.step='source'
+            result.sourceVerified=await retry(sourceLinks,6,7000)
+            result.step='check-previous'
+            const existing=api(endpoint+'?per_page=100').filter(r=>r.tag_name===tag)
+            assert.equal(api('repos/'+repo+'/git/ref/heads/main').object.sha,baseCommit)
+            if(approvedDraft===null)assert.equal(existing.length,0)
+            else {
+              assert.equal(existing.length,1)
+              assert.equal(existing[0].id,approvedDraft)
+              assert.equal(existing[0].draft,true)
+              assert.equal(existing[0].name,title)
+              assert.equal(existing[0].body.trim().replace(/\r\n/g,'\n'),notes.trim())
+            }
+            assert.equal(api(endpoint+'/latest').tag_name,'v0.1.24')
+            assert.equal(cp.execFileSync('git',['ls-remote','--refs','https://github.com/'+repo+'.git','refs/tags/'+tag],{encoding:'utf8'}).trim(),'')
+            result.step='draft'
+            const entry=existing[0]||apiWrite('POST',endpoint,{tag_name:tag,target_commitish:'main',name:title,body:notes,draft:true,prerelease:false})
+            assert.equal(entry.draft,true)
+            assert.equal(entry.tag_name,tag)
+            result.id=entry.id
+            result.step='upload'
+            for(const name of names){
+              const uploaded=entry.assets.find(a=>a.name===name)
+              if(uploaded) { assert.equal(uploaded.digest,'sha256:'+expected[name].sha256);continue }
+              gh('release','upload',tag,'--repo',repo,path.join(dir,name))
+            }
+            const link=endpoint+'/'+entry.id
+            result.step='verify-draft'
+            await retry(()=>verifyAssets(api(link),false),4,5000)
+            result.draftVerified=true
+            assert.equal(sourceRef(),source)
+            assert.equal(api(endpoint+'/latest').tag_name,'v0.1.24')
+            assert.equal(api('repos/'+repo+'/git/ref/heads/main').object.sha,baseCommit)
+            result.step='publish'
+            const now=apiWrite('PATCH',link,{draft:false,prerelease:false,make_latest:'true'})
+            result.published=!!now.published_at && !now.draft
+            assert(result.published)
+            result.step='latest'
+            const latest=await retry(()=>{
+              const r=api(endpoint+'/latest')
+              verifyAssets(r,true)
+              return r
+            },10,6000)
+            result.url=latest.html_url
+            result.latest=latest.tag_name
+            result.publishedAt=latest.published_at
+            result.files=Object.fromEntries(latest.assets.map(a=>[a.name,a.size]))
+            result.step='check-public'
+            result.publicDownloads=[]
+            for(const name of names) {
+              await retry(()=>verifyPublic(name,baseURL),3,6000)
+              result.publicDownloads.push(name)
+            }
+            result.step='website-downloads'
+            result.stableLinks=[]
+            for(const name of ['STUB-Setup.exe','STUB-arm64.dmg','STUB-x64.dmg']) {
+              await retry(async()=>{
+                const res=await get(releaseURL+'/latest/download/'+name,{method:'HEAD'})
+                assert.equal(Number(res.headers.get('content-length')),expected[name].size)
+              },8,7000)
+              result.stableLinks.push(name)
+            }
+            result.step='public-notes'
+            await retry(async()=>{
+              const page=await (await get(result.url)).text()
+              assert(page.includes('STUB '+version))
+              assert(page.includes('chat-'+version+'.png'))
+              for(const f of [setup,'STUB-arm64.dmg','STUB-x64.dmg'])assert(page.includes(baseURL+f))
+              result.notesVerified=true
+            },4)
+            result.step='update-clients'
+            const seeVersion=async (check) => {
+              try {return await retry(async()=>{ await check(); return true },8,12000)}
+              catch(err){return err.code||err.name}
+            }
+            const clientHTTP=async(url,accept)=>get(url,{headers:{'User-Agent':'STUB',Accept:accept}})
+            const [macAPI,windowsLatest,windowsAtom]=await Promise.all([
+              seeVersion(async()=>{
+                const doc=await (await clientHTTP('https://api.github.com/repos/'+repo+'/releases/latest','application/vnd.github+json')).json()
+                assert.equal(doc.tag_name,tag)
+                assert.equal(doc.id,result.id)
+              }),
+              seeVersion(async()=>{
+                const doc=await (await clientHTTP(releaseURL+'/latest','application/json')).json()
+                assert.equal(doc.tag_name,tag)
+              }),
+              seeVersion(async()=>{
+                const doc=await (await clientHTTP(releaseURL+'.atom','application/xml, application/atom+xml, text/xml, */*')).text()
+                assert(doc.includes('/releases/tag/'+tag))
+              })
+            ])
+            result.updateClients={macAPI,windowsLatest,windowsAtom}
+            result.step='site'
+            try {
+              const site=await (await get('https://stub-voice.vercel.app/')).text()
+              result.siteLinks=['STUB-Setup.exe','STUB-arm64.dmg'].every(n=>site.includes(releaseURL+'/latest/download/'+n))
+              result.siteFeed=await retry(async()=>{
+                const rows=await(await get('https://api.github.com/repos/'+repo+'/releases?per_page=30',{headers:{Accept:'application/vnd.github.full+json','User-Agent':'STUB-Release-Check'}})).json()
+                assert.equal(rows.find(r=>!r.draft&&!r.prerelease)?.tag_name,tag)
+                return true
+              },5,10000)
+            } catch { result.siteFeed=false }
+            result.step='finished'
+            result.ok=Object.values(result.updateClients).every(v=>v===true) && result.siteLinks===true && result.siteFeed===true
+          }
+          publish().catch(err=>{
+            result.error={code:err.code||err.name,status:err.status||null,line:err.stack?.match(/\[stdin\]:\d+:\d+/)?.[0]}
+            console.error('Publication check failed',result.step,result.error)
+          }).finally(()=>fs.writeFileSync('publication.json',JSON.stringify(result,null,2)+'\n'))
+          NODE
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- publication.json
+          git commit -m "Verify all seven release assets and publish STUB 0.1.25"
+          git push origin HEAD:refs/heads/codex/published/v0.1.25-25fdaf1c4edb-1-publish1
+          node -e "if(!require('./publication.json').ok)process.exit(1)"
