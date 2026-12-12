@@ -1,0 +1,47 @@
+{
+  "ok": true,
+  "source": "dde78ff31471225e79f334f94cf6a8f934517a04",
+  "version": "0.1.25",
+  "stage": "17f9e842d06567d336e243d5026ae44685281560",
+  "run": "49009926796",
+  "build": "49008908277",
+  "step": "finished",
+  "sourceVerified": true,
+  "id": 479722593,
+  "draftVerified": true,
+  "published": true,
+  "url": "https://github.com/qpsychocode/stub-releases/releases/tag/v0.1.25",
+  "latest": "v0.1.25",
+  "publishedAt": "2026-12-12T18:27:19Z",
+  "files": {
+    "latest.yml": 340,
+    "STUB-arm64.dmg": 136062534,
+    "STUB-mac-update.json": 521,
+    "STUB-Setup-0.1.25.exe": 124900419,
+    "STUB-Setup-0.1.25.exe.blockmap": 131383,
+    "STUB-Setup.exe": 124900419,
+    "STUB-x64.dmg": 143145604
+  },
+  "publicDownloads": [
+    "STUB-Setup-0.1.25.exe",
+    "STUB-Setup-0.1.25.exe.blockmap",
+    "latest.yml",
+    "STUB-Setup.exe",
+    "STUB-arm64.dmg",
+    "STUB-x64.dmg",
+    "STUB-mac-update.json"
+  ],
+  "stableLinks": [
+    "STUB-Setup.exe",
+    "STUB-arm64.dmg",
+    "STUB-x64.dmg"
+  ],
+  "notesVerified": true,
+  "updateClients": {
+    "macAPI": true,
+    "windowsLatest": true,
+    "windowsAtom": true
+  },
+  "siteLinks": true,
+  "siteFeed": true
+}
