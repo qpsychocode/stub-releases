@@ -1,0 +1,98 @@
+{
+  "ok": true,
+  "version": "0.1.25",
+  "source": "dde78ff31471225e79f334f94cf6a8f934517a04",
+  "tree": "25fdaf1c4edbe616ae394119c47bd8a728efcd85",
+  "stage": "5bb38dd91ed90f724cc764f9556a7f9dff12126d",
+  "run": "49008908277",
+  "attempt": "1",
+  "jobs": {
+    "checks": "success",
+    "windows": "success",
+    "mac": "success"
+  },
+  "signing": {
+    "win": false,
+    "mac": false
+  },
+  "steps": [
+    {
+      "job": "checks (windows-latest)",
+      "result": "success",
+      "failed": []
+    },
+    {
+      "job": "checks (macos-15)",
+      "result": "success",
+      "failed": []
+    },
+    {
+      "job": "windows",
+      "result": "success",
+      "failed": []
+    },
+    {
+      "job": "build (macos-15-intel, x64)",
+      "result": "success",
+      "failed": []
+    },
+    {
+      "job": "build (macos-15, arm64)",
+      "result": "success",
+      "failed": []
+    }
+  ],
+  "packagesVerified": {
+    "payload": "{\"product\":\"com.qpsycho.stub\",\"version\":\"0.1.25\",\"files\":{\"arm64\":{\"size\":136062534,\"sha256\":\"ffa5f26cd8160253c335554c407442ef6ff5067dc6e24074cc121df527fa6021\"},\"x64\":{\"size\":143145604,\"sha256\":\"d95e4831ba4d3b3cdd132fea8c16b96171b7d9f0ed80ee86c306c4d82e3047ce\"},\"win32-x64\":{\"size\":124900419,\"sha256\":\"1bbbf1c4c3c487e5bebaf39ba13ae043d5383330010ed0524fd0eb7bfa3c0683\"}}}",
+    "info": {
+      "STUB-Setup-0.1.25.exe": {
+        "size": 124900419,
+        "sha256": "1bbbf1c4c3c487e5bebaf39ba13ae043d5383330010ed0524fd0eb7bfa3c0683"
+      },
+      "STUB-Setup-0.1.25.exe.blockmap": {
+        "size": 131383,
+        "sha256": "e4e59bec32f3140c9194aa65f09af36dc7d92111bc829bc8199676e8a7f0ac1b"
+      },
+      "latest.yml": {
+        "size": 340,
+        "sha256": "8c7f4d81d503d4cd01734fe15ad3e5bc937e6327a0ecda0617ebe0e9efa653a6"
+      },
+      "STUB-Setup.exe": {
+        "size": 124900419,
+        "sha256": "1bbbf1c4c3c487e5bebaf39ba13ae043d5383330010ed0524fd0eb7bfa3c0683"
+      },
+      "STUB-arm64.dmg": {
+        "size": 136062534,
+        "sha256": "ffa5f26cd8160253c335554c407442ef6ff5067dc6e24074cc121df527fa6021"
+      },
+      "STUB-x64.dmg": {
+        "size": 143145604,
+        "sha256": "d95e4831ba4d3b3cdd132fea8c16b96171b7d9f0ed80ee86c306c4d82e3047ce"
+      }
+    },
+    "feed": "version: 0.1.25\nfiles:\n  - url: STUB-Setup-0.1.25.exe\n    sha512: mGh7sLHpZLjjiz0G8+Rgkhhxr6hskiYsct15k7Vvo4lO/VVClnFGwdFUBnu4rYehPPPbjwiO3CCt0h8Ro1CzBA==\n    size: 124900419\npath: STUB-Setup-0.1.25.exe\nsha512: mGh7sLHpZLjjiz0G8+Rgkhhxr6hskiYsct15k7Vvo4lO/VVClnFGwdFUBnu4rYehPPPbjwiO3CCt0h8Ro1CzBA==\nreleaseDate: '2026-12-12T18:20:43.055Z'",
+    "packages": {
+      "STUB-mac-x64": {
+        "id": 16631762773,
+        "digest": "sha256:ade2c1b8995121d6995b14028fe397d8f07d76e4b937b75954252bcd98a84221",
+        "size": 142845825
+      },
+      "STUB-mac-arm64": {
+        "id": 16631656843,
+        "digest": "sha256:6b2c0033f7840c75572fc238f5aead6d86136129a8e8c722cb3a1929fe5609f4",
+        "size": 135754916
+      },
+      "STUB-Windows": {
+        "id": 16630944279,
+        "digest": "sha256:6a3a4bb951f07c53a776ce14c2ce43f5d68fed1ccfddb23f66dbc5a469e7a7e3",
+        "size": 125036403
+      }
+    }
+  },
+  "sourceChecks": [
+    {
+      "id": 49008751601,
+      "conclusion": "success"
+    }
+  ]
+}
