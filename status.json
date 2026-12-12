@@ -1,0 +1,71 @@
+{
+  "ok": true,
+  "stage": "a25277412106524a198d549860fe3b58138c4c4e",
+  "source": "ff07d15e8c7283d90181d080cb5b332522ebc6ef",
+  "report": "eccb8424bcba91dc514059e255117ba418ec2240",
+  "jobs": [
+    {
+      "id": 49006859385,
+      "status": "in_progress",
+      "result": null,
+      "time": "2026-12-12T17:56:50Z",
+      "jobs": [
+        {
+          "job": "checks (windows-latest)",
+          "result": "success",
+          "last": "Complete job"
+        },
+        {
+          "job": "checks (macos-15)",
+          "result": "success",
+          "last": "Complete job"
+        },
+        {
+          "job": "windows",
+          "result": "success",
+          "last": "Complete job"
+        },
+        {
+          "job": "build (macos-15-intel, x64)",
+          "result": "in_progress",
+          "step": "Verify DMG and install into temporary Applications",
+          "last": "Package local test build"
+        },
+        {
+          "job": "build (macos-15, arm64)",
+          "result": "in_progress",
+          "step": "Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+          "last": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+        }
+      ]
+    }
+  ],
+  "sourceJobs": [
+    {
+      "id": 49006367338,
+      "status": "completed",
+      "result": "success",
+      "time": "2026-12-12T17:51:54Z",
+      "jobs": [
+        {
+          "job": "checks (windows-latest)",
+          "result": "success",
+          "last": "Complete job"
+        },
+        {
+          "job": "checks (macos-15)",
+          "result": "success",
+          "last": "Complete job"
+        },
+        {
+          "job": "build",
+          "result": "skipped"
+        },
+        {
+          "job": "windows",
+          "result": "skipped"
+        }
+      ]
+    }
+  ]
+}
