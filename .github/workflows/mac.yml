@@ -1,0 +1,264 @@
+name: STUB 0.1.25 release validation
+
+on:
+  push:
+    branches: [codex/stage/v0.1.25-25fdaf1c4edb-1]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    if: github.repository == 'qpsychocode/stub-releases' && github.event.created
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: qpsychocode/stub
+          ref: dde78ff31471225e79f334f94cf6a8f934517a04
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  windows:
+    needs: checks
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: qpsychocode/stub
+          ref: dde78ff31471225e79f334f94cf6a8f934517a04
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Package local Windows build
+        if: vars.STUB_WIN_SIGNING != 'authenticode'
+        run: npm run dist
+      - name: Build Windows app for signing
+        if: vars.STUB_WIN_SIGNING == 'authenticode'
+        run: npm run build
+      - name: Sign Windows application and installer
+        if: vars.STUB_WIN_SIGNING == 'authenticode'
+        shell: pwsh
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CERT_PFX_BASE64 }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CERT_PASSWORD }}
+        run: |
+          if (!$env:WIN_CSC_LINK -or !$env:WIN_CSC_KEY_PASSWORD) { throw 'Missing Windows signing credentials' }
+          npx --no-install electron-builder --win --publish never -c.forceCodeSigning=true
+      - name: Verify Authenticode
+        if: vars.STUB_WIN_SIGNING == 'authenticode'
+        shell: pwsh
+        run: |
+          $setup = @(Get-ChildItem -Path 'dist/STUB-Setup-*.exe')
+          if ($setup.Count -ne 1) { throw 'Expected one Windows installer' }
+          $app = Get-Item -LiteralPath 'dist/win-unpacked/STUB.exe'
+          foreach ($binary in @($app, $setup[0])) {
+            $signature = Get-AuthenticodeSignature -FilePath $binary.FullName
+            if ($signature.Status -ne 'Valid') { throw "Invalid Authenticode signature on $($binary.Name)" }
+          }
+      - run: node scripts/native-smoke.mjs
+      - name: Test installed-format app
+        shell: pwsh
+        run: |
+          $env:STUB_TEST_BINARY = (Resolve-Path 'dist/win-unpacked/STUB.exe').Path
+          node scripts/chat-smoke.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: STUB-Windows
+          path: |
+            dist/STUB-Setup-*.exe
+            dist/*.exe.blockmap
+            dist/latest.yml
+          if-no-files-found: error
+          retention-days: 14
+  build:
+    needs: checks
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: qpsychocode/stub
+          ref: dde78ff31471225e79f334f94cf6a8f934517a04
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # npm drops the execute bit on this prebuilt helper, and without it no terminal can start.
+      - run: chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper
+      - run: npm test
+        if: matrix.arch == 'x64'
+      - name: Icon
+        run: sips -z 1024 1024 resources/icon.png --out resources/icon-mac.png
+      - run: npm run build
+      - run: node scripts/native-smoke.mjs
+      - name: Package local test build
+        if: vars.STUB_MAC_SIGNING != 'developer-id'
+        run: npx electron-builder --mac dmg --${{ matrix.arch }} --publish never
+      - name: Sign and notarize with Apple
+        if: vars.STUB_MAC_SIGNING == 'developer-id'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          : "${CSC_LINK:?}" "${CSC_KEY_PASSWORD:?}" "${APPLE_ID:?}" "${APPLE_APP_SPECIFIC_PASSWORD:?}" "${APPLE_TEAM_ID:?}"
+          npx electron-builder --mac dmg --${{ matrix.arch }} --publish never \
+            -c.mac.identity="$APPLE_TEAM_ID" -c.mac.hardenedRuntime=true -c.forceCodeSigning=true -c.dmg.sign=true \
+            -c.mac.entitlements=resources/developer-id.plist -c.mac.entitlementsInherit=resources/developer-id.plist
+          xcrun notarytool submit dist/*.dmg --wait --apple-id "$APPLE_ID" \
+            --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD"
+          xcrun stapler staple dist/*.dmg
+      - name: Verify DMG and install into temporary Applications
+        env:
+          STUB_REQUIRE_NOTARY: ${{ vars.STUB_MAC_SIGNING == 'developer-id' }}
+        run: bash scripts/check-mac-dmg.sh ${{ matrix.arch }} dist/*.dmg
+      - name: Check in-app update staging and rollback
+        run: node scripts/mac-update-smoke.mjs dist/*.dmg
+      - name: Start the installed copy
+        run: node scripts/ci-smoke.mjs ${{ matrix.arch }}
+      - name: Test packaged conversations
+        run: |
+          export STUB_TEST_BINARY="$STUB_TEST_APP/Contents/MacOS/STUB"
+          test -x "$STUB_TEST_BINARY"
+          node scripts/chat-smoke.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: STUB-mac-${{ matrix.arch }}
+          path: dist/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+
+  verify:
+    if: always() && github.repository == 'qpsychocode/stub-releases' && github.event.created
+    needs: [checks, windows, build]
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: 101470c112bf137c7fc8df97a06af227bf32c0a4
+      - name: Check packaged artifacts and record hashes for offline signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UNIT: ${{ needs.checks.result }}
+          WINDOWS: ${{ needs.windows.result }}
+          MAC: ${{ needs.build.result }}
+          AUTHENTICODE: ${{ vars.STUB_WIN_SIGNING == 'authenticode' }}
+          NOTARIZED: ${{ vars.STUB_MAC_SIGNING == 'developer-id' }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs')
+          const cp = require('node:child_process')
+          const crypto = require('node:crypto')
+          const assert = require('node:assert/strict')
+          const env = process.env
+          const repo = 'qpsychocode/stub-releases'
+          const version = '0.1.25'
+          const path = require('node:path')
+          const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'stub-files-'))
+          const gh = (...args) => cp.execFileSync('gh',args,{encoding:'utf8',maxBuffer:10*1024*1024}).trim()
+          const api = endpoint => JSON.parse(gh('api',endpoint))
+          const hash = (file, algo='sha256', format='hex') =>
+            crypto.createHash(algo).update(fs.readFileSync(path.join(dir,file))).digest(format)
+          const setup = 'STUB-Setup-'+version+'.exe'
+          const names = [setup,setup+'.blockmap','latest.yml','STUB-Setup.exe','STUB-arm64.dmg','STUB-x64.dmg']
+          const artifacts = ['STUB-Windows','STUB-mac-arm64','STUB-mac-x64']
+          function fetchFiles(run) {
+            assert(/^[0-9]+$/.test(run))
+            const rows = api('repos/'+repo+'/actions/runs/'+run+'/artifacts').artifacts
+            assert.deepEqual(rows.map(a=>a.name).sort(),[...artifacts].sort())
+            for (const row of rows) {
+              assert(!row.expired && row.size_in_bytes > 0)
+              assert(/^sha256:[0-9a-f]{64}$/.test(row.digest))
+              gh('run','download',run,'--repo',repo,'--name',row.name,'--dir',dir)
+            }
+            for(const arch of ['arm64','x64']) fs.renameSync(path.join(dir,'STUB-'+version+'-'+arch+'.dmg'),path.join(dir,'STUB-'+arch+'.dmg'))
+            fs.copyFileSync(path.join(dir,setup),path.join(dir,'STUB-Setup.exe'))
+            assert.deepEqual(fs.readdirSync(dir).sort(),[...names].sort())
+            const info = Object.fromEntries(names.map(name=>{
+              const f = fs.lstatSync(path.join(dir,name))
+              assert(f.isFile() && f.size > 0)
+              return [name,{size:f.size,sha256:hash(name)}]
+            }))
+            const sha512 = hash(setup,'sha512','base64')
+            const feed = fs.readFileSync(path.join(dir,'latest.yml'),'utf8').trim()
+            const fields = feed.split(/\r?\n/)
+            for(const field of ['version: '+version,'path: '+setup,'sha512: '+sha512]) assert(fields.includes(field))
+            assert(!feed.includes('://'))
+            assert.deepEqual(info[setup],info['STUB-Setup.exe'])
+            const files = {arm64:info['STUB-arm64.dmg'],x64:info['STUB-x64.dmg'],'win32-x64':info[setup]}
+            for(const f of Object.values(files)) assert(f.size>20_000_000 && f.size<1500_000_000)
+            return {payload: JSON.stringify({product:'com.qpsycho.stub',version,files}),info,feed,
+              packages:Object.fromEntries(rows.map(row=>[row.name,{id:row.id,digest:row.digest,size:row.size_in_bytes}]))}
+          }
+          const result = {ok:false,version,source:'dde78ff31471225e79f334f94cf6a8f934517a04',tree:'25fdaf1c4edbe616ae394119c47bd8a728efcd85',stage:env.GITHUB_SHA,run:env.GITHUB_RUN_ID,attempt:env.GITHUB_RUN_ATTEMPT,
+           jobs:{checks:env.UNIT,windows:env.WINDOWS,mac:env.MAC},
+           signing:{win:env.AUTHENTICODE==='true',mac:env.NOTARIZED==='true'}}
+          try {
+            assert.equal(env.GITHUB_REPOSITORY,repo)
+            assert.equal(env.GITHUB_REF,'refs/heads/codex/stage/v0.1.25-25fdaf1c4edb-1')
+            const endpoint = 'repos/'+repo+'/actions/runs/'+result.run+'/jobs?per_page=100'
+            const jobs = api(endpoint).jobs.filter(j=>/^(checks|windows|build)( |$)/.test(j.name))
+            result.steps = jobs.map(j=>({job:j.name,result:j.conclusion,failed:j.steps.filter(s=>s.conclusion==='failure').map(s=>s.name)}))
+            if (Object.values(result.jobs).every(r=>r==='success')) {
+              assert.equal(jobs.filter(j=>j.conclusion==='success').length,5)
+              result.packagesVerified=fetchFiles(result.run)
+              result.ok=true
+            } else {
+              result.failures = []
+              for(const job of jobs.filter(j=>j.conclusion==='failure')) {
+                try {
+                  const log = gh('api','repos/'+repo+'/actions/jobs/'+job.id+'/logs')
+                  const frames = [...new Set(log.match(/(?:scripts|src)[\\/](?:[a-zA-Z0-9_-]+[\\/])*[a-zA-Z0-9_.-]+\.(?:mjs|jsx?|tsx?|rs)(?::\d+(?::\d+)?)?/g) || [])].slice(-12)
+                  const codes = [...new Set(log.match(/\b(?:TS\d{4}|ERR_[A-Z_]{1,60}|ETIMEDOUT|ENOENT|EPERM|EACCES|EAI_AGAIN|ENOSPC|AssertionError|TypeError|ReferenceError|SyntaxError|Timed out waiting for)\b/g)||[])]
+                  const lastTest = log.split('\n').filter(s=>s.includes('PASS ')).at(-1)?.split('PASS ')[1]?.match(/^[\w ,+.-]{1,95}/)?.[0]
+                  result.failures.push({name:job.name,frames,codes,lastTest})
+                } catch { result.failures.push({name:job.name,logs:'unavailable'}) }
+              }
+            }
+          } catch(err) {
+            result.verificationError={code:err.code||err.name,line:err.stack?.match(/\[stdin\]:\d+:\d+/)?.[0]}
+            console.error(err.message)
+          }
+          try {
+            const checks=api('repos/qpsychocode/stub/actions/runs?head_sha='+result.source+'&event=push')
+            result.sourceChecks=checks.workflow_runs.filter(r=>r.head_branch==='codex/release/v0.1.25-25fdaf1c4edb').map(r=>({id:r.id,conclusion:r.conclusion}))
+          } catch {}
+          fs.writeFileSync('build-result.json',JSON.stringify(result,null,2)+'\n')
+          NODE
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- build-result.json
+          git commit -m "Verify STUB 0.1.25 platform installers for offline signing"
+          git push origin HEAD:refs/heads/codex/verification/v0.1.25-25fdaf1c4edb-1
+          node -e "if(!require('./build-result.json').ok)process.exit(1)"
